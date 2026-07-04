@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MacZip Cleaner</title>
+  <meta name="description" content="Macで作成されたzipをWindows向けに整理して再zip化するブラウザアプリ" />
+  <style>
+    :root {
+      --bg: #101318;
+      --panel: #171c24;
+      --panel2: #202735;
+      --text: #f2f5f8;
+      --muted: #a9b3c2;
+      --line: #30394a;
+      --accent: #7dd3fc;
+      --good: #86efac;
+      --warn: #fde68a;
+      --bad: #fca5a5;
+      --shadow: rgba(0,0,0,.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 20% 5%, rgba(125,211,252,.16), transparent 30%),
+        radial-gradient(circle at 80% 0%, rgba(134,239,172,.10), transparent 28%),
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 40px 20px 20px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 6vw, 60px);
+      letter-spacing: .02em;
+    }
+
+    .subtitle {
+      margin: 12px auto 0;
+      max-width: 760px;
+      color: var(--muted);
+      line-height: 1.75;
+      font-size: 16px;
+    }
+
+    main {
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto 48px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.015)), var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 18px 40px var(--shadow);
+      overflow: hidden;
+    }
+
+    .dropzone {
+      min-height: 230px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 28px;
+      border: 2px dashed #4b5871;
+      border-radius: 18px;
+      margin: 18px;
+      background: rgba(255,255,255,.025);
+      transition: .18s ease;
+      cursor: pointer;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(125,211,252,.10);
+      transform: translateY(-2px);
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 22px;
+      margin-bottom: 8px;
+    }
+
+    .dropzone span {
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    input[type=file] { display: none; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      padding: 16px 18px 18px;
+      border-top: 1px solid var(--line);
+      background: rgba(0,0,0,.12);
+    }
+
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-weight: 700;
+      background: var(--accent);
+      color: #071018;
+      cursor: pointer;
+      transition: .15s ease;
+    }
+
+    button:hover { transform: translateY(-1px); filter: brightness(1.05); }
+    button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+    .secondary {
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+
+    .option {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    .option input { transform: scale(1.15); }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding: 18px;
+    }
+
+    .stat {
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .stat b {
+      display: block;
+      font-size: 26px;
+      margin-bottom: 4px;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .section-title {
+      padding: 18px 18px 0;
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      padding: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 780px;
+      font-size: 14px;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--line);
+      padding: 11px 10px;
+      vertical-align: top;
+      text-align: left;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 700;
+      background: rgba(255,255,255,.025);
+      position: sticky;
+      top: 0;
+    }
+
+    td.path {
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      word-break: break-all;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge.good { background: rgba(134,239,172,.14); color: var(--good); }
+    .badge.warn { background: rgba(253,230,138,.14); color: var(--warn); }
+    .badge.bad { background: rgba(252,165,165,.14); color: var(--bad); }
+    .badge.muted { background: rgba(169,179,194,.12); color: var(--muted); }
+
+    .log {
+      margin: 18px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #0b0e13;
+      color: #d7dee8;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .hidden { display: none; }
+
+    footer {
+      color: var(--muted);
+      text-align: center;
+      padding: 0 20px 40px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 760px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .toolbar { align-items: stretch; }
+      button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MacZip Cleaner</h1>
+    <p class="subtitle">
+      Macで作成されたzipをブラウザ内で読み込み、Windowsで扱いやすいzipへ作り直します。
+      Mac特有の不要ファイル除去、日本語ファイル名のUnicode正規化、Windows禁止文字の置換に対応します。
+    </p>
+  </header>
+
+  <main>
+    <section class="card">
+      <label id="dropzone" class="dropzone" for="fileInput">
+        <div>
+          <strong>zipファイルをここへドラッグ＆ドロップ</strong>
+          <span>またはクリックしてzipを選択してください。ファイルはサーバーへ送信されず、ブラウザ内だけで処理されます。</span>
+        </div>
+      </label>
+      <input id="fileInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" />
+      <div class="toolbar">
+        <button id="makeZipBtn" disabled>修復zipを作成</button>
+        <button id="resetBtn" class="secondary" disabled>リセット</button>
+        <label class="option"><input id="skipMacJunk" type="checkbox" checked /> Mac不要ファイルを除外</label>
+        <label class="option"><input id="flattenUnsafe" type="checkbox" checked /> Windows禁止文字を置換</label>
+      </div>
+    </section>
+
+    <section id="resultCard" class="card hidden">
+      <div class="stats">
+        <div class="stat"><b id="totalCount">0</b><span>zip内アイテム</span></div>
+        <div class="stat"><b id="keepCount">0</b><span>出力対象</span></div>
+        <div class="stat"><b id="skipCount">0</b><span>除外</span></div>
+        <div class="stat"><b id="renameCount">0</b><span>名前変更</span></div>
+      </div>
+    </section>
+
+    <section id="tableCard" class="card hidden">
+      <h2 class="section-title">変換プレビュー</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 96px;">状態</th>
+              <th>元のパス</th>
+              <th>出力パス</th>
+              <th style="width: 190px;">理由</th>
+            </tr>
+          </thead>
+          <tbody id="fileTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="logCard" class="card hidden">
+      <h2 class="section-title">ログ</h2>
+      <div id="log" class="log"></div>
+    </section>
+  </main>
+
+  <footer>
+    壊れたzipデータ自体の完全復元はできません。CRCエラーや読み取り不能ファイルがある場合は、可能な範囲で処理し、ログに表示します。
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script>
+    const state = {
+      sourceFile: null,
+      zip: null,
+      entries: [],
+      plan: []
+    };
+
+    const els = {
+      dropzone: document.getElementById("dropzone"),
+      fileInput: document.getElementById("fileInput"),
+      makeZipBtn: document.getElementById("makeZipBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      skipMacJunk: document.getElementById("skipMacJunk"),
+      flattenUnsafe: document.getElementById("flattenUnsafe"),
+      resultCard: document.getElementById("resultCard"),
+      tableCard: document.getElementById("tableCard"),
+      logCard: document.getElementById("logCard"),
+      totalCount: document.getElementById("totalCount"),
+      keepCount: document.getElementById("keepCount"),
+      skipCount: document.getElementById("skipCount"),
+      renameCount: document.getElementById("renameCount"),
+      fileTable: document.getElementById("fileTable"),
+      log: document.getElementById("log")
+    };
+
+    function addLog(message) {
+      const time = new Date().toLocaleTimeString();
+      els.log.textContent += `[${time}] ${message}\n`;
+      els.log.scrollTop = els.log.scrollHeight;
+    }
+
+    function reset() {
+      state.sourceFile = null;
+      state.zip = null;
+      state.entries = [];
+      state.plan = [];
+      els.fileInput.value = "";
+      els.makeZipBtn.disabled = true;
+      els.resetBtn.disabled = true;
+      els.resultCard.classList.add("hidden");
+      els.tableCard.classList.add("hidden");
+      els.logCard.classList.add("hidden");
+      els.fileTable.innerHTML = "";
+      els.log.textContent = "";
+      els.dropzone.querySelector("strong").textContent = "zipファイルをここへドラッグ＆ドロップ";
+    }
+
+    function isMacJunk(path) {
+      const parts = path.split("/");
+      const base = parts[parts.length - 1];
+      return (
+        path.startsWith("__MACOSX/") ||
+        base === ".DS_Store" ||
+        base === "Icon\r" ||
+        base.startsWith("._")
+      );
+    }
+
+    function normalizePathForWindows(path) {
+      const parts = path.split("/");
+      const cleaned = [];
+      const reasons = [];
+
+      for (let part of parts) {
+        if (!part) continue;
+
+        let next = part.normalize("NFC");
+
+        // Windows reserved characters: < > : " \ | ? *
+        // Slash is handled as path separator.
+        const beforeUnsafe = next;
+        if (els.flattenUnsafe.checked) {
+          next = next.replace(/[<>:"\\|?*\x00-\x1F]/g, "_");
+          next = next.replace(/[. ]+$/g, "");
+        }
+        if (next !== beforeUnsafe) reasons.push("Windows禁止文字/末尾記号を置換");
+
+        // Windows reserved device names
+        if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i.test(next)) {
+          next = "_" + next;
+          reasons.push("Windows予約名を回避");
+        }
+
+        if (!next) {
+          next = "_";
+          reasons.push("空のパス要素を補正");
+        }
+
+        cleaned.push(next);
+      }
+
+      let out = cleaned.join("/");
+      if (out.length > 240) {
+        const extMatch = out.match(/(\.[^./\\]+)$/);
+        const ext = extMatch ? extMatch[1] : "";
+        const hash = simpleHash(out).slice(0, 8);
+        out = out.slice(0, Math.max(1, 220 - ext.length)) + "_" + hash + ext;
+        reasons.push("パス長を短縮");
+      }
+
+      return { path: out, reasons };
+    }
+
+    function simpleHash(text) {
+      let h = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16);
+    }
+
+    function uniquePath(path, used) {
+      if (!used.has(path)) {
+        used.add(path);
+        return { path, changed: false };
+      }
+
+      const parts = path.split("/");
+      const file = parts.pop() || "file";
+      const dot = file.lastIndexOf(".");
+      const stem = dot > 0 ? file.slice(0, dot) : file;
+      const ext = dot > 0 ? file.slice(dot) : "";
+
+      let n = 2;
+      while (true) {
+        const candidateFile = `${stem}_${n}${ext}`;
+        const candidate = [...parts, candidateFile].filter(Boolean).join("/");
+        if (!used.has(candidate)) {
+          used.add(candidate);
+          return { path: candidate, changed: true };
+        }
+        n++;
+      }
+    }
+
+    function buildPlan() {
+      const used = new Set();
+      const plan = [];
+
+      for (const entry of state.entries) {
+        const originalPath = entry.name;
+        const reasons = [];
+        const skip = els.skipMacJunk.checked && isMacJunk(originalPath);
+
+        if (skip) {
+          plan.push({
+            entry,
+            originalPath,
+            outputPath: "",
+            status: "skip",
+            reasons: ["Mac不要ファイル"]
+          });
+          continue;
+        }
+
+        let normalized = normalizePathForWindows(originalPath);
+        reasons.push(...normalized.reasons);
+
+        // Keep explicit directory slash
+        if (entry.dir && !normalized.path.endsWith("/")) {
+          normalized.path += "/";
+        }
+
+        const unique = uniquePath(normalized.path, used);
+        if (unique.changed) reasons.push("同名衝突を回避");
+
+        const outputPath = unique.path;
+        const renamed = outputPath !== originalPath;
+
+        plan.push({
+          entry,
+          originalPath,
+          outputPath,
+          status: renamed ? "rename" : "keep",
+          reasons: reasons.length ? reasons : ["変更なし"]
+        });
+      }
+
+      state.plan = plan;
+      renderPlan();
+    }
+
+    function renderPlan() {
+      const total = state.plan.length;
+      const keep = state.plan.filter(x => x.status !== "skip").length;
+      const skip = state.plan.filter(x => x.status === "skip").length;
+      const rename = state.plan.filter(x => x.status === "rename").length;
+
+      els.totalCount.textContent = total;
+      els.keepCount.textContent = keep;
+      els.skipCount.textContent = skip;
+      els.renameCount.textContent = rename;
+
+      els.fileTable.innerHTML = "";
+
+      for (const item of state.plan) {
+        const tr = document.createElement("tr");
+
+        const badge = document.createElement("span");
+        badge.className = "badge " + (
+          item.status === "skip" ? "bad" :
+          item.status === "rename" ? "warn" : "good"
+        );
+        badge.textContent =
+          item.status === "skip" ? "除外" :
+          item.status === "rename" ? "変更" : "維持";
+
+        const tdStatus = document.createElement("td");
+        tdStatus.appendChild(badge);
+
+        const tdOriginal = document.createElement("td");
+        tdOriginal.className = "path";
+        tdOriginal.textContent = item.originalPath;
+
+        const tdOutput = document.createElement("td");
+        tdOutput.className = "path";
+        tdOutput.textContent = item.outputPath || "—";
+
+        const tdReason = document.createElement("td");
+        tdReason.textContent = item.reasons.join(" / ");
+
+        tr.append(tdStatus, tdOriginal, tdOutput, tdReason);
+        els.fileTable.appendChild(tr);
+      }
+
+      els.resultCard.classList.remove("hidden");
+      els.tableCard.classList.remove("hidden");
+      els.logCard.classList.remove("hidden");
+      els.makeZipBtn.disabled = keep === 0;
+      els.resetBtn.disabled = false;
+    }
+
+    async function loadZip(file) {
+      reset();
+      state.sourceFile = file;
+      els.logCard.classList.remove("hidden");
+      addLog(`読み込み開始: ${file.name} (${Math.round(file.size / 1024)} KB)`);
+
+      try {
+        const buf = await file.arrayBuffer();
+        state.zip = await JSZip.loadAsync(buf, { checkCRC32: false });
+        state.entries = Object.values(state.zip.files);
+        els.dropzone.querySelector("strong").textContent = file.name;
+        addLog(`zip内アイテム数: ${state.entries.length}`);
+        buildPlan();
+      } catch (err) {
+        addLog("読み込み失敗: " + (err && err.message ? err.message : String(err)));
+        alert("zipを読み込めませんでした。ファイルが壊れている可能性があります。");
+      }
+    }
+
+    async function makeCleanZip() {
+      if (!state.zip || !state.plan.length) return;
+
+      const outZip = new JSZip();
+      let copied = 0;
+      let failed = 0;
+
+      els.makeZipBtn.disabled = true;
+      addLog("修復zipの作成を開始しました。");
+
+      for (const item of state.plan) {
+        if (item.status === "skip") continue;
+
+        try {
+          if (item.entry.dir) {
+            outZip.folder(item.outputPath.replace(/\/$/, ""));
+          } else {
+            const data = await item.entry.async("uint8array");
+            outZip.file(item.outputPath, data, {
+              binary: true,
+              date: item.entry.date || new Date()
+            });
+          }
+          copied++;
+        } catch (err) {
+          failed++;
+          addLog(`コピー失敗: ${item.originalPath} / ${err && err.message ? err.message : err}`);
+        }
+      }
+
+      const logText = buildTextLog(copied, failed);
+      outZip.file("maczip-cleaner-log.txt", logText);
+
+      const blob = await outZip.generateAsync({ type: "blob", compression: "DEFLATE" });
+      const cleanName = makeOutputName(state.sourceFile.name);
+      downloadBlob(blob, cleanName);
+
+      addLog(`完了: ${cleanName}`);
+      addLog(`出力対象: ${copied} / 失敗: ${failed}`);
+      els.makeZipBtn.disabled = false;
+    }
+
+    function buildTextLog(copied, failed) {
+      const lines = [];
+      lines.push("MacZip Cleaner Log");
+      lines.push(`Date: ${new Date().toISOString()}`);
+      lines.push(`Source: ${state.sourceFile ? state.sourceFile.name : ""}`);
+      lines.push(`Copied: ${copied}`);
+      lines.push(`Failed: ${failed}`);
+      lines.push("");
+      for (const item of state.plan) {
+        lines.push(`[${item.status}] ${item.originalPath} -> ${item.outputPath || "(skipped)"} :: ${item.reasons.join(" / ")}`);
+      }
+      return lines.join("\n");
+    }
+
+    function makeOutputName(name) {
+      const base = name.replace(/\.zip$/i, "");
+      return `cleaned_${base}.zip`;
+    }
+
+    function downloadBlob(blob, filename) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(a.href);
+        a.remove();
+      }, 1000);
+    }
+
+    els.dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      els.dropzone.classList.add("dragover");
+    });
+
+    els.dropzone.addEventListener("dragleave", () => {
+      els.dropzone.classList.remove("dragover");
+    });
+
+    els.dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      els.dropzone.classList.remove("dragover");
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) loadZip(file);
+    });
+
+    els.fileInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) loadZip(file);
+    });
+
+    els.makeZipBtn.addEventListener("click", makeCleanZip);
+    els.resetBtn.addEventListener("click", reset);
+    els.skipMacJunk.addEventListener("change", () => state.zip && buildPlan());
+    els.flattenUnsafe.addEventListener("change", () => state.zip && buildPlan());
+  </script>
+</body>
+</html>
